@@ -1,15 +1,17 @@
 # /// script
+# requires-python = ">=3.12"
 # dependencies = [
 #     "marimo>=0.25.1",
 #     "matplotlib",
 #     "numpy",
+#     "plotly",
 #     "scipy",
 # ]
 # ///
 
 import marimo
 
-__generated_with = "0.23.14"
+__generated_with = "0.25.1"
 app = marimo.App(width="medium")
 
 
@@ -59,16 +61,16 @@ def imports():
     from math import gamma
 
     import marimo as mo
-    import matplotlib.pyplot as plt
     import numpy as np
-    from matplotlib.patches import Circle
+    import plotly.graph_objects as go
+    from plotly.subplots import make_subplots
     from scipy.constants import epsilon_0
 
-    return Circle, epsilon_0, gamma, mo, np, plt
+    return epsilon_0, gamma, go, make_subplots, mo, np
 
 
 @app.cell
-def visual_style():
+def visual_style(mo):
     BACKGROUND = "#183340"
     BLUE = "#58C4DD"
     ACCENT = "#FFFF00"
@@ -77,21 +79,64 @@ def visual_style():
     MUTED = "#A9BBC4"
     ICE = "#DBF1FD"
 
-    def style_axes(axis, grid=True):
-        axis.set_facecolor(BACKGROUND)
-        axis.figure.set_facecolor(BACKGROUND)
-        if grid:
-            axis.grid(color=MUTED, linewidth=0.6, alpha=0.22)
-        for side in ("top", "right"):
-            axis.spines[side].set_visible(False)
-        for side in ("bottom", "left"):
-            axis.spines[side].set_color(MUTED)
-        axis.tick_params(colors=MUTED)
-        axis.xaxis.label.set_color(INK)
-        axis.yaxis.label.set_color(INK)
-        axis.title.set_color(INK)
+    def rgba(hex_color, alpha):
+        red, green, blue = (int(hex_color[i : i + 2], 16) for i in (1, 3, 5))
+        return f"rgba({red}, {green}, {blue}, {alpha})"
 
-    return ACCENT, BACKGROUND, BLUE, GREEN, ICE, INK, MUTED, style_axes
+    def axis_style(grid=True, **overrides):
+        # Muted spines and ticks, ink labels, faint grid.
+        style = dict(
+            showline=True,
+            linecolor=MUTED,
+            linewidth=1,
+            ticks="outside",
+            tickcolor=MUTED,
+            tickfont=dict(color=MUTED),
+            title_font=dict(color=INK),
+            zeroline=False,
+            showgrid=grid,
+            gridcolor=rgba(MUTED, 0.22),
+            gridwidth=1,
+        )
+        style.update(overrides)
+        return style
+
+    def style_figure(figure, height, margin=None, **layout):
+        settings = dict(
+            template="none",
+            paper_bgcolor=BACKGROUND,
+            plot_bgcolor=BACKGROUND,
+            font=dict(color=INK),
+            showlegend=False,
+            hovermode=False,
+            margin=margin or dict(l=50, r=20, t=40, b=45),
+            height=height,
+        )
+        settings.update(layout)
+        figure.update_layout(**settings)
+        return figure
+
+    def show_plot(figure):
+        # Static plotly output. The browser redraws the existing plot in place
+        # on each slider change instead of reloading a rendered image.
+        return mo.ui.plotly(
+            figure,
+            config={"staticPlot": True, "displayModeBar": False},
+        )
+
+    return (
+        ACCENT,
+        BACKGROUND,
+        BLUE,
+        GREEN,
+        ICE,
+        INK,
+        MUTED,
+        axis_style,
+        rgba,
+        show_plot,
+        style_figure,
+    )
 
 
 @app.cell(hide_code=True)
@@ -194,14 +239,15 @@ def rayleigh_controls(mo):
 @app.cell
 def rayleigh_helpers(
     ACCENT,
-    BACKGROUND,
     BLUE,
-    Circle,
     INK,
     MUTED,
+    axis_style,
+    go,
+    make_subplots,
     np,
-    plt,
-    style_axes,
+    rgba,
+    style_figure,
 ):
     def sphere_phase_coherence(size_parameter):
         if abs(size_parameter) < 1e-4:
@@ -216,89 +262,196 @@ def rayleigh_helpers(
         )
 
     def make_phase_figure(size_parameter):
-        figure, (wave_axis, phasor_axis) = plt.subplots(
-            1,
-            2,
-            figsize=(9.5, 3.8),
-            gridspec_kw={"width_ratios": [1.45, 1]},
+        figure = make_subplots(
+            rows=1,
+            cols=2,
+            column_widths=[0.59, 0.41],
+            horizontal_spacing=0.06,
         )
-        figure.patch.set_facecolor(BACKGROUND)
+        title_font = dict(color=INK, size=15)
 
-        position = np.linspace(-2.5, 2.5, 1200)
+        # Left panel: the incident wave sampled across the particle.
+        position = np.linspace(-2.5, 2.5, 600)
         field = 0.82 * np.cos(size_parameter * position)
         inside = np.abs(position) <= 1
 
-        wave_axis.plot(position, field, color=BLUE, linewidth=2)
-        wave_axis.plot(
-            position[inside],
-            field[inside],
-            color=ACCENT,
-            linewidth=4,
-            solid_capstyle="round",
+        figure.add_trace(
+            go.Scatter(
+                x=position,
+                y=field,
+                mode="lines",
+                line=dict(color=BLUE, width=2),
+                hoverinfo="skip",
+            ),
+            row=1,
+            col=1,
         )
-        wave_axis.add_patch(
-            Circle(
-                (0, 0),
-                1,
-                facecolor=BLUE,
-                edgecolor=INK,
-                linewidth=1.2,
-                alpha=0.18,
-            )
+        figure.add_trace(
+            go.Scatter(
+                x=position[inside],
+                y=field[inside],
+                mode="lines",
+                line=dict(color=ACCENT, width=5),
+                hoverinfo="skip",
+            ),
+            row=1,
+            col=1,
         )
-        wave_axis.axhline(0, color=MUTED, linewidth=0.8, alpha=0.5)
-        wave_axis.set(
-            xlim=(-2.5, 2.5),
-            ylim=(-1.2, 1.2),
-            xlabel=r"position / $a$",
-            yticks=[],
-            title="phase across the particle",
+        figure.add_shape(
+            type="circle",
+            x0=-1,
+            y0=-1,
+            x1=1,
+            y1=1,
+            fillcolor=rgba(BLUE, 0.18),
+            line=dict(color=rgba(INK, 0.4), width=1.2),
+            layer="below",
+            row=1,
+            col=1,
         )
-        wave_axis.set_aspect("equal")
-        style_axes(wave_axis, grid=False)
+        # Panel titles live in data coordinates so they stay attached to the
+        # drawing when the equal-aspect axes shrink inside their domain.
+        figure.add_annotation(
+            x=0,
+            y=1.3,
+            xref="x",
+            yref="y",
+            text="phase across the particle",
+            showarrow=False,
+            font=title_font,
+        )
+        figure.update_xaxes(
+            row=1,
+            col=1,
+            range=[-2.5, 2.5],
+            tickvals=[-2, -1, 0, 1, 2],
+            title_text="position / <i>a</i>",
+            constrain="domain",
+            **axis_style(grid=False),
+        )
+        figure.update_yaxes(
+            row=1,
+            col=1,
+            range=[-1.25, 1.5],
+            showticklabels=False,
+            scaleanchor="x",
+            scaleratio=1,
+            constrain="domain",
+            **axis_style(
+                grid=False,
+                ticks="",
+                zeroline=True,
+                zerolinecolor=rgba(MUTED, 0.5),
+                zerolinewidth=1,
+            ),
+        )
 
+        # Right panel: one phasor per slice, weighted by slice volume.
         slice_positions = np.linspace(-0.96, 0.96, 27)
         slice_weights = 1 - slice_positions**2
         slice_weights /= slice_weights.sum()
         slice_phases = size_parameter * slice_positions
         coherent_sum = np.sum(slice_weights * np.exp(1j * slice_phases))
 
-        phasor_axis.set_facecolor(BACKGROUND)
-        phasor_axis.add_patch(
-            Circle((0, 0), 1, fill=False, edgecolor=MUTED, linewidth=1)
+        figure.add_shape(
+            type="circle",
+            x0=-1,
+            y0=-1,
+            x1=1,
+            y1=1,
+            line=dict(color=MUTED, width=1),
+            row=1,
+            col=2,
+        )
+        figure.add_annotation(
+            x=0,
+            y=1.5,
+            xref="x2",
+            yref="y2",
+            text="volume-weighted phase",
+            showarrow=False,
+            font=title_font,
         )
         for phase, weight in zip(slice_phases, slice_weights):
-            phasor_axis.plot(
-                [0, np.cos(phase)],
-                [0, np.sin(phase)],
-                color=BLUE,
-                linewidth=0.8 + 12 * weight,
-                alpha=min(0.18 + 3 * weight, 1),
+            figure.add_trace(
+                go.Scatter(
+                    x=[0, np.cos(phase)],
+                    y=[0, np.sin(phase)],
+                    mode="lines",
+                    line=dict(color=BLUE, width=1 + 14 * weight),
+                    opacity=min(0.18 + 3 * weight, 1),
+                    hoverinfo="skip",
+                ),
+                row=1,
+                col=2,
             )
-        phasor_axis.arrow(
-            0,
-            0,
-            coherent_sum.real,
-            coherent_sum.imag,
-            width=0.018,
-            head_width=0.1,
-            length_includes_head=True,
-            color=ACCENT,
-            zorder=5,
+        figure.add_annotation(
+            x=coherent_sum.real,
+            y=coherent_sum.imag,
+            ax=0,
+            ay=0,
+            xref="x2",
+            yref="y2",
+            axref="x2",
+            ayref="y2",
+            text="",
+            showarrow=True,
+            arrowhead=2,
+            arrowsize=1.2,
+            arrowwidth=3.5,
+            arrowcolor=ACCENT,
         )
-        phasor_axis.set(
-            xlim=(-1.15, 1.15),
-            ylim=(-1.15, 1.15),
-            xticks=[],
-            yticks=[],
-            title="volume-weighted phase",
-        )
-        phasor_axis.title.set_color(INK)
-        phasor_axis.set_aspect("equal")
-        for spine in phasor_axis.spines.values():
-            spine.set_visible(False)
 
-        figure.tight_layout()
+        # Phase angle ticks and labels around the unit circle.
+        angle_labels = (
+            (0, "0", dict(xanchor="left", yanchor="middle")),
+            (np.pi / 2, "π/2", dict(xanchor="center", yanchor="bottom")),
+            (np.pi, "π", dict(xanchor="right", yanchor="middle")),
+            (3 * np.pi / 2, "3π/2", dict(xanchor="center", yanchor="top")),
+        )
+        tick_x, tick_y = [], []
+        for angle, label, anchors in angle_labels:
+            tick_x += [0.95 * np.cos(angle), 1.05 * np.cos(angle), None]
+            tick_y += [0.95 * np.sin(angle), 1.05 * np.sin(angle), None]
+            figure.add_annotation(
+                x=1.1 * np.cos(angle),
+                y=1.1 * np.sin(angle),
+                xref="x2",
+                yref="y2",
+                text=label,
+                showarrow=False,
+                font=dict(color=MUTED, size=13),
+                **anchors,
+            )
+        figure.add_trace(
+            go.Scatter(
+                x=tick_x,
+                y=tick_y,
+                mode="lines",
+                line=dict(color=MUTED, width=1),
+                hoverinfo="skip",
+            ),
+            row=1,
+            col=2,
+        )
+        figure.update_xaxes(
+            row=1,
+            col=2,
+            range=[-1.35, 1.35],
+            visible=False,
+            constrain="domain",
+        )
+        figure.update_yaxes(
+            row=1,
+            col=2,
+            range=[-1.4, 1.7],
+            visible=False,
+            scaleanchor="x2",
+            scaleratio=1,
+            constrain="domain",
+        )
+
+        style_figure(figure, height=350, margin=dict(l=20, r=20, t=15, b=45))
         return figure
 
     return make_phase_figure, sphere_phase_coherence
@@ -310,7 +463,7 @@ def rayleigh_lab(
     make_phase_figure,
     mo,
     np,
-    plt,
+    show_plot,
     sphere_phase_coherence,
     wavelength_slider,
 ):
@@ -320,9 +473,7 @@ def rayleigh_lab(
     incident_phase_span_deg = np.degrees(2 * size_parameter)
     phase_coherence = abs(sphere_phase_coherence(size_parameter))
 
-    phase_figure = make_phase_figure(size_parameter)
-    phase_plot = mo.as_html(phase_figure)
-    plt.close(phase_figure)
+    phase_plot = show_plot(make_phase_figure(size_parameter))
 
     mo.vstack(
         [
@@ -415,27 +566,27 @@ def polarization_helpers(
     ACCENT,
     BACKGROUND,
     BLUE,
-    Circle,
     ICE,
     INK,
     MUTED,
+    axis_style,
+    go,
+    make_subplots,
     np,
-    plt,
-    style_axes,
+    rgba,
+    style_figure,
 ):
     def make_polarization_figure(
         relative_permittivity,
         field_angle_deg,
         field_phase_cycles,
     ):
-        figure, (axis, time_axis) = plt.subplots(
-            2,
-            1,
-            figsize=(7.8, 7.2),
-            gridspec_kw={"height_ratios": [5.4, 1.5]},
+        figure = make_subplots(
+            rows=2,
+            cols=1,
+            row_heights=[0.76, 0.24],
+            vertical_spacing=0.09,
         )
-        figure.patch.set_facecolor(BACKGROUND)
-        axis.set_facecolor(BACKGROUND)
 
         angle = np.radians(field_angle_deg)
         phase_sample = np.cos(2 * np.pi * field_phase_cycles)
@@ -447,27 +598,40 @@ def polarization_helpers(
         visual_strength = min(abs(polarization_sample) / 2.9, 1)
         polarization_direction = np.sign(polarization_sample) * field_direction
 
-        axis.add_patch(
-            Circle(
-                (0, 0), 1, facecolor=BLUE, edgecolor=INK, alpha=0.18, zorder=1
-            )
+        figure.add_shape(
+            type="circle",
+            x0=-1,
+            y0=-1,
+            x1=1,
+            y1=1,
+            fillcolor=rgba(BLUE, 0.18),
+            line=dict(color=rgba(INK, 0.4), width=1),
+            layer="below",
+            row=1,
+            col=1,
         )
 
-        field_origins = np.array(
-            [[x, y] for x in (-1.65, 1.65) for y in (-0.7, 0, 0.7)]
-        )
-        field_vectors = np.tile(0.45 * phase_sample * field_direction, (6, 1))
-        axis.quiver(
-            field_origins[:, 0],
-            field_origins[:, 1],
-            field_vectors[:, 0],
-            field_vectors[:, 1],
-            angles="xy",
-            scale_units="xy",
-            scale=1,
-            color=BLUE,
-            width=0.007,
-        )
+        # Incident field arrows on either side of the drop.
+        if abs(phase_sample) > 1e-3:
+            field_vector = 0.45 * phase_sample * field_direction
+            for origin_x in (-1.65, 1.65):
+                for origin_y in (-0.7, 0, 0.7):
+                    figure.add_annotation(
+                        x=origin_x + field_vector[0],
+                        y=origin_y + field_vector[1],
+                        ax=origin_x,
+                        ay=origin_y,
+                        xref="x",
+                        yref="y",
+                        axref="x",
+                        ayref="y",
+                        text="",
+                        showarrow=True,
+                        arrowhead=2,
+                        arrowsize=1.3,
+                        arrowwidth=2.5,
+                        arrowcolor=BLUE,
+                    )
 
         pair_centers = np.array(
             [
@@ -478,111 +642,188 @@ def polarization_helpers(
             ]
         )
         separation = 0.13 * visual_strength
-        positive_points = pair_centers + separation * polarization_direction
-        negative_points = pair_centers - separation * polarization_direction
-        axis.scatter(
-            positive_points[:, 0],
-            positive_points[:, 1],
-            s=58,
-            color=ACCENT,
-            edgecolor=BACKGROUND,
-            linewidth=0.5,
-            zorder=3,
-        )
-        axis.scatter(
-            negative_points[:, 0],
-            negative_points[:, 1],
-            s=58,
-            color=ICE,
-            edgecolor=BACKGROUND,
-            linewidth=0.5,
-            zorder=3,
-        )
+        for sign, color in ((1, ACCENT), (-1, ICE)):
+            charges = pair_centers + sign * separation * polarization_direction
+            figure.add_trace(
+                go.Scatter(
+                    x=charges[:, 0],
+                    y=charges[:, 1],
+                    mode="markers",
+                    marker=dict(
+                        size=10,
+                        color=color,
+                        line=dict(color=BACKGROUND, width=0.5),
+                    ),
+                    hoverinfo="skip",
+                ),
+                row=1,
+                col=1,
+            )
 
         boundary_angles = np.linspace(0, 2 * np.pi, 48, endpoint=False)
         surface_charge = polarization_sample * np.cos(boundary_angles - angle)
-        axis.scatter(
-            np.cos(boundary_angles),
-            np.sin(boundary_angles),
-            s=48 * abs(surface_charge) / 2.9,
-            color=[ACCENT if value >= 0 else ICE for value in surface_charge],
-            zorder=4,
+        figure.add_trace(
+            go.Scatter(
+                x=np.cos(boundary_angles),
+                y=np.sin(boundary_angles),
+                mode="markers",
+                marker=dict(
+                    size=9.5 * np.sqrt(np.abs(surface_charge) / 2.9),
+                    color=[
+                        ACCENT if value >= 0 else ICE
+                        for value in surface_charge
+                    ],
+                ),
+                hoverinfo="skip",
+            ),
+            row=1,
+            col=1,
         )
 
         if visual_strength > 1e-3:
             arrow_length = 0.72 * visual_strength
-            head_width = min(0.12, 0.45 * arrow_length)
-            axis.arrow(
-                0,
-                0,
-                *(arrow_length * polarization_direction),
-                width=min(0.022, 0.2 * head_width),
-                head_width=head_width,
-                head_length=min(0.12, 0.5 * arrow_length),
-                length_includes_head=True,
-                color=ACCENT,
-                zorder=5,
+            tip = arrow_length * polarization_direction
+            # Keep the head proportional on short arrows, otherwise the head
+            # overruns the shaft and renders as a blob.
+            arrow_width = 3.5
+            head_pixels = min(8.5, 30 * arrow_length)
+            figure.add_annotation(
+                x=tip[0],
+                y=tip[1],
+                ax=0,
+                ay=0,
+                xref="x",
+                yref="y",
+                axref="x",
+                ayref="y",
+                text="",
+                showarrow=True,
+                arrowhead=2,
+                arrowwidth=arrow_width,
+                arrowsize=max(0.3, head_pixels / (3 * arrow_width)),
+                arrowcolor=ACCENT,
             )
             label_point = (arrow_length + 0.13) * polarization_direction
-            axis.text(
-                *label_point,
-                r"$\mathbf{p}$",
-                color=ACCENT,
-                fontsize=14,
-                ha="center",
-                va="center",
+            figure.add_annotation(
+                x=label_point[0],
+                y=label_point[1],
+                xref="x",
+                yref="y",
+                text="<b>p</b>",
+                showarrow=False,
+                font=dict(color=ACCENT, size=17),
             )
 
-        axis.text(-1.95, 1.18, r"$\mathbf{E}_i(t)$", color=BLUE, fontsize=13)
-        axis.text(0.70, -1.25, r"$\sum q=0$", color=INK, fontsize=12)
-        axis.set(
-            xlim=(-2.15, 2.15),
-            ylim=(-1.45, 1.45),
-            xticks=[],
-            yticks=[],
-            title="induced polarization",
+        figure.add_annotation(
+            x=-1.95,
+            y=1.18,
+            xref="x",
+            yref="y",
+            text="<b>E</b><sub><i>i</i></sub>(<i>t</i>)",
+            showarrow=False,
+            xanchor="left",
+            yanchor="bottom",
+            font=dict(color=BLUE, size=15),
         )
-        axis.title.set_color(INK)
-        axis.set_aspect("equal")
-        for spine in axis.spines.values():
-            spine.set_visible(False)
+        figure.add_annotation(
+            x=0.70,
+            y=-1.25,
+            xref="x",
+            yref="y",
+            text="Σ<i>q</i> = 0",
+            showarrow=False,
+            xanchor="left",
+            yanchor="bottom",
+            font=dict(color=INK, size=14),
+        )
+        figure.add_annotation(
+            x=0,
+            y=1.45,
+            xref="x",
+            yref="y",
+            text="induced polarization",
+            showarrow=False,
+            font=dict(color=INK, size=15),
+        )
+        figure.update_xaxes(
+            row=1,
+            col=1,
+            range=[-2.15, 2.15],
+            visible=False,
+            constrain="domain",
+        )
+        figure.update_yaxes(
+            row=1,
+            col=1,
+            range=[-1.45, 1.6],
+            visible=False,
+            scaleanchor="x",
+            scaleratio=1,
+            constrain="domain",
+        )
 
+        # Bottom panel: where we are in the cycle.
         time_cycles = np.linspace(0, 1, 401)
-        time_axis.plot(
-            time_cycles,
-            np.cos(2 * np.pi * time_cycles),
-            color=BLUE,
-            linewidth=2,
+        figure.add_trace(
+            go.Scatter(
+                x=time_cycles,
+                y=np.cos(2 * np.pi * time_cycles),
+                mode="lines",
+                line=dict(color=BLUE, width=2.5),
+                hoverinfo="skip",
+            ),
+            row=2,
+            col=1,
         )
-        time_axis.axhline(0, color=MUTED, linewidth=0.8, alpha=0.5)
-        time_axis.axvline(
-            field_phase_cycles,
-            color=ACCENT,
-            linewidth=1.2,
-            linestyle="--",
-            alpha=0.7,
+        figure.add_shape(
+            type="line",
+            x0=field_phase_cycles,
+            x1=field_phase_cycles,
+            y0=-1.25,
+            y1=1.25,
+            line=dict(color=ACCENT, width=1.2, dash="dash"),
+            opacity=0.7,
+            row=2,
+            col=1,
         )
-        time_axis.scatter(
-            [field_phase_cycles],
-            [phase_sample],
-            s=75,
-            color=ACCENT,
-            edgecolor=BACKGROUND,
-            linewidth=1,
-            zorder=4,
-            clip_on=False,
+        figure.add_trace(
+            go.Scatter(
+                x=[field_phase_cycles],
+                y=[phase_sample],
+                mode="markers",
+                marker=dict(
+                    size=11,
+                    color=ACCENT,
+                    line=dict(color=BACKGROUND, width=1),
+                ),
+                cliponaxis=False,
+                hoverinfo="skip",
+            ),
+            row=2,
+            col=1,
         )
-        time_axis.set(
-            xlim=(0, 1),
-            ylim=(-1.25, 1.25),
-            xticks=[0, 0.25, 0.5, 0.75, 1],
-            yticks=[-1, 0, 1],
-            xlabel=r"$t/T$",
-            ylabel=r"$E_i(t)/E_0$",
+        figure.update_xaxes(
+            row=2,
+            col=1,
+            range=[0, 1],
+            tickvals=[0, 0.25, 0.5, 0.75, 1],
+            title_text="<i>t</i>/<i>T</i>",
+            **axis_style(),
         )
-        style_axes(time_axis)
+        figure.update_yaxes(
+            row=2,
+            col=1,
+            range=[-1.25, 1.25],
+            tickvals=[-1, 0, 1],
+            title_text="<i>E<sub>i</sub></i>(<i>t</i>)/<i>E</i><sub>0</sub>",
+            **axis_style(
+                zeroline=True,
+                zerolinecolor=rgba(MUTED, 0.5),
+                zerolinewidth=1,
+            ),
+        )
 
-        figure.tight_layout(h_pad=2)
+        style_figure(figure, height=680, margin=dict(l=60, r=20, t=15, b=45))
         return figure
 
     return (make_polarization_figure,)
@@ -595,8 +836,8 @@ def polarization_lab(
     field_phase_slider,
     make_polarization_figure,
     mo,
-    plt,
     relative_permittivity_slider,
+    show_plot,
 ):
     relative_permittivity = relative_permittivity_slider.value
     field_angle_deg = field_angle_slider.value
@@ -606,13 +847,13 @@ def polarization_lab(
     internal_field_ratio = 3 / (relative_permittivity + 2)
     polarization_per_incident_field = 3 * epsilon_0 * material_factor
 
-    polarization_figure = make_polarization_figure(
-        relative_permittivity,
-        field_angle_deg,
-        field_phase_cycles,
+    polarization_plot = show_plot(
+        make_polarization_figure(
+            relative_permittivity,
+            field_angle_deg,
+            field_phase_cycles,
+        )
     )
-    polarization_plot = mo.as_html(polarization_figure)
-    plt.close(polarization_figure)
 
     mo.vstack(
         [
@@ -679,7 +920,7 @@ def volume_control(mo):
 
 
 @app.cell
-def volume_helpers(ACCENT, BACKGROUND, BLUE, Circle, ICE, INK, np, plt):
+def volume_helpers(ACCENT, BLUE, ICE, INK, go, np, rgba, style_figure):
     def sample_sphere_points(count, radius, seed):
         rng = np.random.default_rng(seed)
         directions = rng.normal(size=(count, 3))
@@ -693,17 +934,15 @@ def volume_helpers(ACCENT, BACKGROUND, BLUE, Circle, ICE, INK, np, plt):
         maximum_radius = max(1, diameter_ratio)
         center_offset = 1.05 * (maximum_radius + 1)
 
-        figure, axis = plt.subplots(figsize=(9.0, 4.4))
-        figure.patch.set_facecolor(BACKGROUND)
-        axis.set_facecolor(BACKGROUND)
+        figure = go.Figure()
         cases = [
-            (-center_offset, 1, base_count, 7, r"$D_0$"),
+            (-center_offset, 1, base_count, 7, "<i>D</i><sub>0</sub>"),
             (
                 center_offset,
                 diameter_ratio,
                 scaled_count,
                 7,
-                rf"${diameter_ratio:.2f}D_0$",
+                f"{diameter_ratio:.2f}<i>D</i><sub>0</sub>",
             ),
         ]
 
@@ -712,75 +951,67 @@ def volume_helpers(ACCENT, BACKGROUND, BLUE, Circle, ICE, INK, np, plt):
         for center_x, radius, count, seed, label in cases:
             points = sample_sphere_points(count, radius, seed)
             projected = points[:, [0, 2]] + np.array([center_x, 0])
-            positive = projected + pair_separation * pair_direction
-            negative = projected - pair_separation * pair_direction
 
-            axis.add_patch(
-                Circle(
-                    (center_x, 0),
-                    radius,
-                    facecolor=BLUE,
-                    edgecolor=INK,
-                    linewidth=1.3,
-                    alpha=0.16,
-                    zorder=0,
+            figure.add_shape(
+                type="circle",
+                x0=center_x - radius,
+                y0=-radius,
+                x1=center_x + radius,
+                y1=radius,
+                fillcolor=rgba(BLUE, 0.16),
+                line=dict(color=rgba(INK, 0.5), width=1.3),
+                layer="below",
+            )
+            for sign, color in ((1, ACCENT), (-1, ICE)):
+                charges = projected + sign * pair_separation * pair_direction
+                figure.add_trace(
+                    go.Scatter(
+                        x=charges[:, 0],
+                        y=charges[:, 1],
+                        mode="markers",
+                        marker=dict(size=4.6, color=color, opacity=0.7),
+                        hoverinfo="skip",
+                    )
                 )
-            )
-            axis.scatter(
-                positive[:, 0],
-                positive[:, 1],
-                s=12,
-                color=ACCENT,
-                alpha=0.7,
-                zorder=2,
-            )
-            axis.scatter(
-                negative[:, 0],
-                negative[:, 1],
-                s=12,
-                color=ICE,
-                alpha=0.7,
-                zorder=2,
-            )
-            axis.text(
-                center_x,
-                -radius - 0.28,
-                f"{label}   {count} pairs",
-                ha="center",
-                va="top",
-                color=INK,
-                fontsize=11,
+            figure.add_annotation(
+                x=center_x,
+                y=-radius - 0.28,
+                text=f"{label} · {count} pairs",
+                showarrow=False,
+                yanchor="top",
+                font=dict(color=INK, size=12),
             )
 
         limit = center_offset + maximum_radius + 0.35
-        axis.set(
-            xlim=(-limit, limit),
-            ylim=(-maximum_radius - 0.65, maximum_radius + 0.35),
-            xticks=[],
-            yticks=[],
-            title="representative pairs at fixed volume density",
+        figure.add_annotation(
+            x=0,
+            y=maximum_radius + 0.42,
+            text="representative pairs at fixed volume density",
+            showarrow=False,
+            font=dict(color=INK, size=15),
         )
-        axis.title.set_color(INK)
-        axis.set_aspect("equal")
-        for spine in axis.spines.values():
-            spine.set_visible(False)
-
-        figure.tight_layout()
+        figure.update_xaxes(range=[-limit, limit], visible=False, constrain="domain")
+        figure.update_yaxes(
+            range=[-maximum_radius - 0.65, maximum_radius + 0.62],
+            visible=False,
+            scaleanchor="x",
+            scaleratio=1,
+            constrain="domain",
+        )
+        style_figure(figure, height=380, margin=dict(l=20, r=20, t=15, b=15))
         return figure
 
     return (make_volume_figure,)
 
 
 @app.cell
-def volume_lab(diameter_ratio_slider, make_volume_figure, mo, plt):
+def volume_lab(diameter_ratio_slider, make_volume_figure, mo, show_plot):
     diameter_ratio = diameter_ratio_slider.value
     relative_volume = diameter_ratio**3
     relative_dipole_moment = relative_volume
     relative_backscatter = diameter_ratio**6
 
-    volume_figure = make_volume_figure(diameter_ratio)
-    volume_plot = mo.as_html(volume_figure)
-    plt.close(volume_figure)
+    volume_plot = show_plot(make_volume_figure(diameter_ratio))
 
     mo.vstack(
         [
@@ -805,7 +1036,7 @@ def scattering_heading(mo):
 
     We have a dipole and we know how strong it is. Now we need to know where it sends its energy.
 
-    A dipole doesn't radiate the same amount in every direction. It sends the most broadside to itself and nothing at all straight along its own axis. That falloff is $\sin^2\theta$ in power, with $\theta$ measured from $\mathbf{p}$, and it's what the pattern below is showing.
+    A dipole doesn't radiate the same amount in every direction. It sends the most broadside to itself and nothing at all straight along its own axis. That falloff is $\sin^2\theta$ in power, with $\theta$ measured from $\mathbf{p}$, and it's what the pattern below is showing. [This scene from the video](https://youtu.be/l0rjKM_bbM8?si=ZmFmhycYzLlWOqad&t=284) shows where the sine comes from: when the charge accelerates, it puts a kink in its own field lines, and that kink is biggest broadside to the motion and disappears along it.
 
     \[
     \mathbf E_s=
@@ -845,54 +1076,96 @@ def observation_control(mo):
 
 
 @app.cell
-def scattering_helpers(ACCENT, BACKGROUND, BLUE, INK, MUTED, np, plt):
+def scattering_helpers(
+    ACCENT,
+    BACKGROUND,
+    BLUE,
+    INK,
+    MUTED,
+    go,
+    np,
+    rgba,
+    style_figure,
+):
     def make_scattering_figure(observation_angle_deg):
-        figure = plt.figure(figsize=(5.8, 5.2), facecolor=BACKGROUND)
-        pattern_axis = figure.add_subplot(projection="polar")
-        pattern_axis.set_facecolor(BACKGROUND)
-
-        angles = np.linspace(0, 2 * np.pi, 721)
-        field_pattern = np.abs(np.sin(angles))
-        power_pattern = np.sin(angles) ** 2
+        angles_deg = np.linspace(0, 360, 721)
+        angles = np.radians(angles_deg)
         observation_angle = np.radians(observation_angle_deg)
 
-        pattern_axis.plot(
-            angles,
-            field_pattern,
-            color=BLUE,
-            linewidth=2,
-            label=r"$|E_s|$",
+        figure = go.Figure()
+        figure.add_trace(
+            go.Scatterpolar(
+                theta=angles_deg,
+                r=np.abs(np.sin(angles)),
+                mode="lines",
+                line=dict(color=BLUE, width=2.5),
+                name="|<i>E<sub>s</sub></i>|",
+                hoverinfo="skip",
+            )
         )
-        pattern_axis.plot(
-            angles,
-            power_pattern,
-            color=ACCENT,
-            linewidth=2,
-            label="power",
+        figure.add_trace(
+            go.Scatterpolar(
+                theta=angles_deg,
+                r=np.sin(angles) ** 2,
+                mode="lines",
+                line=dict(color=ACCENT, width=2.5),
+                name="power",
+                hoverinfo="skip",
+            )
         )
-        pattern_axis.scatter(
-            [observation_angle],
-            [np.sin(observation_angle) ** 2],
-            color=ACCENT,
-            s=55,
-            zorder=5,
+        figure.add_trace(
+            go.Scatterpolar(
+                theta=[observation_angle_deg],
+                r=[np.sin(observation_angle) ** 2],
+                mode="markers",
+                marker=dict(size=10, color=ACCENT),
+                showlegend=False,
+                hoverinfo="skip",
+            )
         )
-        pattern_axis.set_theta_zero_location("N")
-        pattern_axis.set_theta_direction(-1)
-        pattern_axis.set_rticks([0.5, 1])
-        pattern_axis.set_yticklabels([])
-        pattern_axis.tick_params(colors=MUTED)
-        pattern_axis.grid(color=MUTED, linewidth=0.6, alpha=0.3)
-        pattern_axis.spines["polar"].set_color(MUTED)
-        pattern_axis.set_title("dipole pattern", color=INK, pad=16)
-        pattern_axis.legend(
-            loc="lower center",
-            bbox_to_anchor=(0.5, -0.16),
-            frameon=False,
-            labelcolor=INK,
-            ncol=2,
+        style_figure(
+            figure,
+            height=480,
+            margin=dict(l=40, r=40, t=50, b=60),
+            title=dict(
+                text="dipole pattern",
+                x=0.5,
+                xanchor="center",
+                font=dict(color=INK, size=15),
+            ),
+            showlegend=True,
+            legend=dict(
+                orientation="h",
+                x=0.5,
+                xanchor="center",
+                y=-0.06,
+                yanchor="top",
+                bgcolor="rgba(0, 0, 0, 0)",
+                font=dict(color=INK),
+            ),
+            polar=dict(
+                bgcolor=BACKGROUND,
+                # Zero at the top, angles increasing clockwise, like the
+                # matplotlib version.
+                angularaxis=dict(
+                    rotation=90,
+                    direction="clockwise",
+                    dtick=45,
+                    ticksuffix="°",
+                    tickfont=dict(color=MUTED),
+                    gridcolor=rgba(MUTED, 0.3),
+                    linecolor=MUTED,
+                ),
+                radialaxis=dict(
+                    range=[0, 1],
+                    tickvals=[0.5, 1],
+                    showticklabels=False,
+                    ticks="",
+                    gridcolor=rgba(MUTED, 0.3),
+                    linecolor="rgba(0, 0, 0, 0)",
+                ),
+            ),
         )
-        figure.tight_layout()
         return figure
 
     return (make_scattering_figure,)
@@ -907,8 +1180,8 @@ def scattering_lab(
     mo,
     np,
     observation_angle_slider,
-    plt,
     relative_permittivity,
+    show_plot,
     wavelength_mm,
 ):
     observation_angle_deg = observation_angle_slider.value
@@ -928,9 +1201,7 @@ def scattering_lab(
         np.sqrt(relative_permittivity) * scaled_size_parameter
     )
 
-    scattering_figure = make_scattering_figure(observation_angle_deg)
-    scattering_plot = mo.as_html(scattering_figure)
-    plt.close(scattering_figure)
+    scattering_plot = show_plot(make_scattering_figure(observation_angle_deg))
 
     mo.vstack(
         [
@@ -1061,80 +1332,111 @@ def dsd_controls(mo):
 @app.cell
 def dsd_plot_helper(
     ACCENT,
-    BACKGROUND,
     BLUE,
     GREEN,
+    INK,
     MUTED,
+    axis_style,
+    go,
+    make_subplots,
     np,
-    plt,
-    style_axes,
+    rgba,
+    style_figure,
 ):
     def make_dsd_weighting_figure(
         diameter_mm,
         distribution,
         median_volume_diameter_mm,
     ):
-        figure, axes = plt.subplots(
-            3,
-            1,
-            figsize=(9.2, 7.0),
-            sharex=True,
-            gridspec_kw={"height_ratios": [1.2, 1, 1]},
+        figure = make_subplots(
+            rows=3,
+            cols=1,
+            shared_xaxes=True,
+            vertical_spacing=0.05,
+            row_heights=[0.375, 0.3125, 0.3125],
         )
-        figure.patch.set_facecolor(BACKGROUND)
-        number_axis, water_axis, reflectivity_axis = axes
         number_upper = max(1e6, 10 ** np.ceil(np.log10(distribution.max())))
 
-        number_axis.semilogy(
-            diameter_mm,
-            distribution,
-            color=BLUE,
-            linewidth=2.4,
+        figure.add_trace(
+            go.Scatter(
+                x=diameter_mm,
+                y=distribution,
+                mode="lines",
+                line=dict(color=BLUE, width=3),
+                hoverinfo="skip",
+            ),
+            row=1,
+            col=1,
         )
-        number_axis.set(
-            xlim=(0, 8),
-            ylim=(1e-2, number_upper),
-            ylabel=r"$N(D)$",
-            title="the same distribution, weighted three ways",
+        figure.update_yaxes(
+            row=1,
+            col=1,
+            type="log",
+            range=[-2, np.log10(number_upper)],
+            dtick=2,
+            exponentformat="power",
+            showexponent="all",
+            title_text="<i>N</i>(<i>D</i>)",
+            **axis_style(),
         )
 
-        for axis, order, color, label in (
-            (water_axis, 3, GREEN, r"water: $D^3N(D)$"),
-            (reflectivity_axis, 6, ACCENT, r"reflectivity: $D^6N(D)$"),
+        for row, order, color, label in (
+            (2, 3, GREEN, "water: <i>D</i><sup>3</sup><i>N</i>(<i>D</i>)"),
+            (
+                3,
+                6,
+                ACCENT,
+                "reflectivity: <i>D</i><sup>6</sup><i>N</i>(<i>D</i>)",
+            ),
         ):
             weighted_distribution = diameter_mm**order * distribution
             normalized_weight = weighted_distribution / np.trapezoid(
                 weighted_distribution,
                 diameter_mm,
             )
-            axis.fill_between(
-                diameter_mm,
-                normalized_weight,
-                color=color,
-                alpha=0.18,
+            figure.add_trace(
+                go.Scatter(
+                    x=diameter_mm,
+                    y=normalized_weight,
+                    mode="lines",
+                    line=dict(color=color, width=3),
+                    fill="tozeroy",
+                    fillcolor=rgba(color, 0.18),
+                    hoverinfo="skip",
+                ),
+                row=row,
+                col=1,
             )
-            axis.plot(
-                diameter_mm,
-                normalized_weight,
-                color=color,
-                linewidth=2.4,
+            figure.update_yaxes(
+                row=row,
+                col=1,
+                range=[0, 1.08 * normalized_weight.max()],
+                title_text=label,
+                **axis_style(ticks="", showticklabels=False),
             )
-            axis.set_ylabel(label)
-            axis.set_ylim(0, 1.08 * normalized_weight.max())
-            axis.set_yticks([])
 
-        for axis in axes:
-            axis.axvline(
-                median_volume_diameter_mm,
-                color=MUTED,
-                linewidth=1,
-                linestyle="--",
-                alpha=0.65,
-            )
-            style_axes(axis)
-        reflectivity_axis.set_xlabel(r"$D$ (mm)")
-
-        figure.tight_layout(h_pad=1.2)
+        figure.add_vline(
+            x=median_volume_diameter_mm,
+            line=dict(color=MUTED, width=1, dash="dash"),
+            opacity=0.65,
+            row="all",
+            col=1,
+        )
+        figure.update_xaxes(range=[0, 8], **axis_style())
+        figure.update_xaxes(row=3, col=1, title_text="<i>D</i> (mm)")
+        figure.add_annotation(
+            xref="paper",
+            yref="paper",
+            x=0.5,
+            y=1.0,
+            yshift=8,
+            xanchor="center",
+            yanchor="bottom",
+            text="the same distribution, weighted three ways",
+            showarrow=False,
+            font=dict(color=INK, size=15),
+        )
+        style_figure(figure, height=560, margin=dict(l=70, r=20, t=40, b=50))
         return figure
 
     return (make_dsd_weighting_figure,)
@@ -1149,9 +1451,9 @@ def dsd_builder_lab(
     mo,
     normalized_gamma_distribution,
     np,
-    plt,
     rain_rate,
     shape_parameter_slider,
+    show_plot,
 ):
     log10_nw = log10_nw_slider.value
     median_volume_diameter_mm = median_volume_diameter_slider.value
@@ -1174,13 +1476,13 @@ def dsd_builder_lab(
     reflectivity_dbz = 10 * np.log10(reflectivity_factor)
     custom_rain_rate = rain_rate(dsd_diameter_mm, custom_dsd)
 
-    dsd_figure = make_dsd_weighting_figure(
-        dsd_diameter_mm,
-        custom_dsd,
-        median_volume_diameter_mm,
+    dsd_plot = show_plot(
+        make_dsd_weighting_figure(
+            dsd_diameter_mm,
+            custom_dsd,
+            median_volume_diameter_mm,
+        )
     )
-    dsd_plot = mo.as_html(dsd_figure)
-    plt.close(dsd_figure)
 
     controls = mo.hstack(
         [
@@ -1233,102 +1535,165 @@ def equal_water_control(mo):
 
 
 @app.cell
-def equal_water_helper(ACCENT, BACKGROUND, BLUE, INK, np, plt, style_axes):
+def equal_water_helper(
+    ACCENT,
+    BACKGROUND,
+    BLUE,
+    INK,
+    axis_style,
+    go,
+    make_subplots,
+    np,
+    style_figure,
+):
     def make_equal_water_figure(small_drop_count):
         equivalent_diameter = small_drop_count ** (1 / 3)
         grid_width = int(np.ceil(np.sqrt(small_drop_count)))
         rows = int(np.ceil(small_drop_count / grid_width))
 
-        figure, (drops_axis, moment_axis) = plt.subplots(
-            1,
-            2,
-            figsize=(9.6, 4.2),
-            gridspec_kw={"width_ratios": [1.35, 1]},
+        figure = make_subplots(
+            rows=1,
+            cols=2,
+            column_widths=[0.575, 0.425],
+            horizontal_spacing=0.1,
         )
-        figure.patch.set_facecolor(BACKGROUND)
-        drops_axis.set_facecolor(BACKGROUND)
 
+        # Left panel: the same water as many small drops or one large one.
+        spacing = 0.30
         x_positions = np.arange(small_drop_count) % grid_width
         y_positions = np.arange(small_drop_count) // grid_width
-        x_positions = x_positions - (grid_width - 1) / 2
-        y_positions = y_positions - (rows - 1) / 2
-        spacing = 0.30
-        x_positions = -1.7 + spacing * x_positions
-        y_positions = spacing * y_positions
-        drops_axis.scatter(
-            x_positions,
-            y_positions,
-            s=95,
-            color=BLUE,
-            edgecolor=BACKGROUND,
-            linewidth=0.5,
-            alpha=0.8,
+        x_positions = -1.7 + spacing * (x_positions - (grid_width - 1) / 2)
+        y_positions = spacing * (y_positions - (rows - 1) / 2)
+        figure.add_trace(
+            go.Scatter(
+                x=x_positions,
+                y=y_positions,
+                mode="markers",
+                marker=dict(
+                    size=13,
+                    color=BLUE,
+                    opacity=0.8,
+                    line=dict(color=BACKGROUND, width=0.5),
+                ),
+                showlegend=False,
+                hoverinfo="skip",
+            ),
+            row=1,
+            col=1,
         )
-        drops_axis.scatter(
-            [1.55],
-            [0],
-            s=95 * equivalent_diameter**2,
-            color=ACCENT,
-            edgecolor=BACKGROUND,
-            linewidth=0.8,
-            alpha=0.9,
+        figure.add_trace(
+            go.Scatter(
+                x=[1.55],
+                y=[0],
+                mode="markers",
+                marker=dict(
+                    size=13 * equivalent_diameter,
+                    color=ACCENT,
+                    opacity=0.9,
+                    line=dict(color=BACKGROUND, width=0.8),
+                ),
+                showlegend=False,
+                hoverinfo="skip",
+            ),
+            row=1,
+            col=1,
         )
-        drops_axis.text(
-            -1.7,
-            -1.45,
-            rf"{small_drop_count} $\times$ 1 mm",
-            ha="center",
-            color=INK,
-            fontsize=11,
+        for x, text in (
+            (-1.7, f"{small_drop_count} × 1 mm"),
+            (1.55, f"1 × {equivalent_diameter:.2f} mm"),
+        ):
+            figure.add_annotation(
+                x=x,
+                y=-1.45,
+                xref="x",
+                yref="y",
+                text=text,
+                showarrow=False,
+                yanchor="bottom",
+                font=dict(color=INK, size=12),
+            )
+        figure.add_annotation(
+            x=-0.2,
+            y=1.62,
+            xref="x",
+            yref="y",
+            text="equal liquid-water volume",
+            showarrow=False,
+            font=dict(color=INK, size=15),
         )
-        drops_axis.text(
-            1.55,
-            -1.45,
-            rf"1 $\times$ {equivalent_diameter:.2f} mm",
-            ha="center",
-            color=INK,
-            fontsize=11,
+        figure.update_xaxes(
+            row=1,
+            col=1,
+            range=[-3.1, 2.7],
+            visible=False,
+            constrain="domain",
         )
-        drops_axis.set(
-            xlim=(-3.1, 2.7),
-            ylim=(-1.7, 1.7),
-            xticks=[],
-            yticks=[],
-            title="equal liquid-water volume",
+        figure.update_yaxes(
+            row=1,
+            col=1,
+            range=[-1.75, 1.85],
+            visible=False,
+            scaleanchor="x",
+            scaleratio=1,
+            constrain="domain",
         )
-        drops_axis.title.set_color(INK)
-        drops_axis.set_aspect("equal")
-        for spine in drops_axis.spines.values():
-            spine.set_visible(False)
 
-        moment_three = [small_drop_count, equivalent_diameter**3]
-        moment_six = [small_drop_count, equivalent_diameter**6]
-        x_locations = np.array([0, 1])
-        bar_width = 0.34
-        moment_axis.bar(
-            x_locations - bar_width / 2,
-            moment_three,
-            width=bar_width,
-            color=BLUE,
-            label=r"$\sum D^3$",
+        # Right panel: third and sixth moments side by side.
+        categories = ["small drops", "one large drop"]
+        for values, name, color in (
+            ([small_drop_count, equivalent_diameter**3], "Σ<i>D</i><sup>3</sup>", BLUE),
+            ([small_drop_count, equivalent_diameter**6], "Σ<i>D</i><sup>6</sup>", ACCENT),
+        ):
+            figure.add_trace(
+                go.Bar(
+                    x=categories,
+                    y=values,
+                    name=name,
+                    marker_color=color,
+                    showlegend=True,
+                    hoverinfo="skip",
+                ),
+                row=1,
+                col=2,
+            )
+        figure.add_annotation(
+            xref="x2 domain",
+            yref="y2 domain",
+            x=0.5,
+            y=1.0,
+            yshift=8,
+            xanchor="center",
+            yanchor="bottom",
+            text="the sixth moment changes",
+            showarrow=False,
+            font=dict(color=INK, size=15),
         )
-        moment_axis.bar(
-            x_locations + bar_width / 2,
-            moment_six,
-            width=bar_width,
-            color=ACCENT,
-            label=r"$\sum D^6$",
+        figure.update_xaxes(row=1, col=2, **axis_style(grid=False, ticks=""))
+        figure.update_yaxes(
+            row=1,
+            col=2,
+            title_text="relative sum",
+            rangemode="tozero",
+            **axis_style(grid=False),
         )
-        moment_axis.set(
-            xticks=x_locations,
-            xticklabels=["small drops", "one large drop"],
-            ylabel="relative sum",
-            title="the sixth moment changes",
-        )
-        moment_axis.legend(frameon=False, labelcolor=INK)
-        style_axes(moment_axis, grid=False)
 
-        figure.tight_layout(w_pad=3)
+        style_figure(
+            figure,
+            height=360,
+            margin=dict(l=20, r=20, t=40, b=45),
+            barmode="group",
+            bargap=0.32,
+            bargroupgap=0,
+            showlegend=True,
+            legend=dict(
+                x=0.63,
+                y=0.98,
+                xanchor="left",
+                yanchor="top",
+                bgcolor="rgba(0, 0, 0, 0)",
+                font=dict(color=INK),
+            ),
+        )
         return figure, equivalent_diameter
 
     return (make_equal_water_figure,)
@@ -1339,15 +1704,14 @@ def equal_water_lab(
     make_equal_water_figure,
     mo,
     np,
-    plt,
+    show_plot,
     small_drop_count_slider,
 ):
     small_drop_count = small_drop_count_slider.value
     equal_water_figure, equivalent_large_diameter_mm = make_equal_water_figure(
         small_drop_count
     )
-    equal_water_plot = mo.as_html(equal_water_figure)
-    plt.close(equal_water_figure)
+    equal_water_plot = show_plot(equal_water_figure)
 
     small_drop_reflectivity_sum = small_drop_count
     large_drop_reflectivity_sum = equivalent_large_diameter_mm**6
@@ -1372,6 +1736,7 @@ def equal_water_lab(
         gap=1,
     )
     return
+
 
 
 @app.cell(hide_code=True)
@@ -1426,7 +1791,20 @@ def band_selection_problem(mo):
 
 
 @app.cell(hide_code=True)
-def band_selection_helpers(ACCENT, BACKGROUND, GREEN, INK, MUTED, mo, np, plt):
+def band_selection_helpers(
+    ACCENT,
+    GREEN,
+    INK,
+    MUTED,
+    axis_style,
+    go,
+    make_subplots,
+    mo,
+    np,
+    rgba,
+    show_plot,
+    style_figure,
+):
     def make_band_selection_figure(selected_band):
         band_names = ["S-band", "C-band", "X-band"]
         wavelengths_cm = np.array([10.0, 5.0, 3.0])
@@ -1438,107 +1816,163 @@ def band_selection_helpers(ACCENT, BACKGROUND, GREEN, INK, MUTED, mo, np, plt):
         )
         rain_path_km = np.linspace(0, 20, 200)
 
-        figure, (return_axis, attenuation_axis) = plt.subplots(
-            1,
-            2,
-            figsize=(10.0, 3.5),
-            gridspec_kw={"width_ratios": [0.8, 1.35]},
+        figure = make_subplots(
+            rows=1,
+            cols=2,
+            column_widths=[0.37, 0.63],
+            horizontal_spacing=0.1,
         )
-        figure.patch.set_facecolor(BACKGROUND)
 
         bar_colors = [MUTED, MUTED, MUTED]
         bar_colors[selected_index] = ACCENT
-        return_axis.bar(
-            band_names,
-            relative_drop_return_db,
-            color=bar_colors,
-            width=0.65,
+        figure.add_trace(
+            go.Bar(
+                x=band_names,
+                y=relative_drop_return_db,
+                marker_color=bar_colors,
+                width=0.65,
+                text=[f"{value:.0f} dB" for value in relative_drop_return_db],
+                textposition="outside",
+                textfont=dict(color=INK, size=11),
+                cliponaxis=False,
+                showlegend=False,
+                hoverinfo="skip",
+            ),
+            row=1,
+            col=1,
         )
-        return_axis.set(
-            title="Return from one small drop",
-            ylabel="Relative to S-band (dB)",
-            ylim=(0, 23),
-        )
-        for band_index, return_db in enumerate(relative_drop_return_db):
-            return_axis.text(
-                band_index,
-                return_db + 0.7,
-                f"{return_db:.0f} dB",
-                ha="center",
-                va="bottom",
-                color=INK,
-                fontsize=10,
-            )
 
         for band_index, band_name in enumerate(band_names):
             two_way_loss_db = (
                 -2 * attenuation_db_per_km[band_index] * rain_path_km
             )
             is_selected = band_name == selected_band
-            attenuation_axis.plot(
-                rain_path_km,
-                two_way_loss_db,
-                color=ACCENT if is_selected else MUTED,
-                linewidth=3 if is_selected else 1.5,
-                alpha=1 if is_selected else 0.45,
-                label=band_name,
+            figure.add_trace(
+                go.Scatter(
+                    x=rain_path_km,
+                    y=two_way_loss_db,
+                    mode="lines",
+                    line=dict(
+                        color=ACCENT if is_selected else MUTED,
+                        width=3.5 if is_selected else 1.5,
+                    ),
+                    opacity=1 if is_selected else 0.45,
+                    name=band_name,
+                    showlegend=True,
+                    hoverinfo="skip",
+                ),
+                row=1,
+                col=2,
             )
 
         selected_loss_db = (
             -2 * attenuation_db_per_km[selected_index] * rain_path_km[-1]
         )
-        attenuation_axis.scatter(
-            [rain_path_km[-1]],
-            [selected_loss_db],
-            color=ACCENT,
-            s=45,
-            zorder=3,
+        figure.add_trace(
+            go.Scatter(
+                x=[rain_path_km[-1]],
+                y=[selected_loss_db],
+                mode="markers",
+                marker=dict(size=9, color=ACCENT),
+                showlegend=False,
+                hoverinfo="skip",
+            ),
+            row=1,
+            col=2,
         )
-        attenuation_axis.annotate(
-            f"{selected_loss_db:.1f} dB",
-            (rain_path_km[-1], selected_loss_db),
-            xytext=(-8, 8),
-            textcoords="offset points",
-            ha="right",
-            color=INK,
-            fontsize=10,
+        figure.add_annotation(
+            x=rain_path_km[-1],
+            y=selected_loss_db,
+            xref="x2",
+            yref="y2",
+            text=f"{selected_loss_db:.1f} dB",
+            showarrow=False,
+            xshift=-8,
+            yshift=8,
+            xanchor="right",
+            yanchor="bottom",
+            font=dict(color=INK, size=11),
         )
-        attenuation_axis.set(
-            title="Signal after a two-way path through heavy rain",
-            xlabel="Rain-filled path (km)",
-            ylabel="Power relative to no rain (dB)",
-            xlim=(0, 20),
-            ylim=(-42, 1),
-        )
-        attenuation_axis.legend(frameon=False, labelcolor=INK)
+        for xref, yref, title in (
+            ("x domain", "y domain", "Return from one small drop"),
+            (
+                "x2 domain",
+                "y2 domain",
+                "Signal after a two-way path through heavy rain",
+            ),
+        ):
+            figure.add_annotation(
+                xref=xref,
+                yref=yref,
+                x=0.5,
+                y=1.0,
+                yshift=6,
+                xanchor="center",
+                yanchor="bottom",
+                text=title,
+                showarrow=False,
+                font=dict(color=INK, size=13),
+            )
 
-        for axis in (return_axis, attenuation_axis):
-            axis.set_facecolor(BACKGROUND)
-            axis.tick_params(colors=INK)
-            axis.xaxis.label.set_color(INK)
-            axis.yaxis.label.set_color(INK)
-            axis.title.set_color(INK)
-            axis.grid(axis="y", color=MUTED, alpha=0.18, linewidth=0.8)
-            for spine in axis.spines.values():
-                spine.set_color(MUTED)
-                spine.set_alpha(0.35)
-
-        figure.suptitle(
-            f"Why {selected_band} behaves this way",
-            color=INK,
-            fontsize=14,
-            y=1.02,
+        panel_axis = dict(
+            linecolor=rgba(MUTED, 0.35),
+            tickfont=dict(color=INK),
+            gridcolor=rgba(MUTED, 0.18),
         )
-        figure.tight_layout(pad=0.5, w_pad=0.8)
+        figure.update_xaxes(
+            row=1,
+            col=1,
+            **axis_style(grid=False, ticks="", **panel_axis),
+        )
+        figure.update_yaxes(
+            row=1,
+            col=1,
+            range=[0, 23],
+            title_text="Relative to S-band (dB)",
+            **axis_style(**panel_axis),
+        )
+        figure.update_xaxes(
+            row=1,
+            col=2,
+            range=[0, 20],
+            title_text="Rain-filled path (km)",
+            **axis_style(grid=False, **panel_axis),
+        )
+        figure.update_yaxes(
+            row=1,
+            col=2,
+            range=[-42, 1],
+            title_text="Power relative to no rain (dB)",
+            **axis_style(**panel_axis),
+        )
+
+        style_figure(
+            figure,
+            height=340,
+            margin=dict(l=60, r=20, t=75, b=50),
+            title=dict(
+                text=f"Why {selected_band} behaves this way",
+                x=0.5,
+                xanchor="center",
+                font=dict(color=INK, size=15),
+            ),
+            showlegend=True,
+            legend=dict(
+                x=0.46,
+                y=0.04,
+                xanchor="left",
+                yanchor="bottom",
+                bgcolor="rgba(0, 0, 0, 0)",
+                font=dict(color=INK),
+            ),
+        )
         return figure
 
     def make_band_selection_result(selected_band):
         if selected_band is None:
             return mo.md("Choose a band above to check your answer.")
 
-        figure = make_band_selection_figure(selected_band)
-        plot = mo.as_html(figure)
-        plt.close(figure)
+        plot = show_plot(make_band_selection_figure(selected_band))
 
         if selected_band == "S-band":
             heading = "S-band is the best choice here."
@@ -1867,7 +2301,9 @@ def mie_plot_prompt(mo):
 
 
 @app.cell
-def mie_plot_student(np, plt):
+def mie_plot_student(np):
+    import matplotlib.pyplot as plt
+
     k0a = np.geomspace(0.03, 20, 500)  # size parameter
     eps_r_water = 80 - 17j  # water's relative permittivity
     K_water = (eps_r_water - 1) / (
