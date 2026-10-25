@@ -16,6 +16,7 @@ NOTEBOOKS=(
   dsd
   dsd-extended
   ridgeline
+  complex-numbers
 )
 
 rm -rf "$OUT"
