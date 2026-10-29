@@ -159,7 +159,7 @@ def what_code(AMBER, arrow, complex_plane, mo, np):
 @app.cell(hide_code=True)
 def polar_heading(mo):
     mo.md(r"""
-    ## Length and angle form
+    ## Polar form
 
     Another way to represent $z$ better shows its phase component.
 
