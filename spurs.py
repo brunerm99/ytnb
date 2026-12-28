@@ -38,6 +38,10 @@ def _(mo):
     - Fundamentals of Microelectronics (great book covering transistor physics) - Razavi (book, ch. 6) - https://tinyurl.com/razavi-microelectronics
     - Noise, Image and Spur Suppression for Spectrum Analysis - Keysight (article) - https://tinyurl.com/spur-suppression-keysight
     - Class A power amplifiers -  Rodwell, UCSB (slides) - https://tinyurl.com/class-a-pa-rodwell
+
+    <img src="https://notebooks.marshallbruner.com/public/spurs_thumbnail.png"
+         alt="Spurs Thumbnail"
+         style="width: 100%; max-width: 640px; border-radius: 8px; display: block; margin: 1.5rem auto 0;" />
     """)
 
 
