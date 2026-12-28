@@ -9,8 +9,36 @@
 
 import marimo
 
-__generated_with = "0.24.2"
+__generated_with = "0.26.1"
 app = marimo.App(width="medium")
+
+
+@app.cell(hide_code=True)
+def _(mo):
+    mo.md(r"""
+    # Amplifier Spurs and Intermodulation Distortion
+
+    Provided as supplemental material for [Marshall Bruner](https://tinyurl.com/marshall-bruner-yt)'s animated video on the [amplifier linearity](https://tinyurl.com/spurs-video).
+
+    * [Website (MarshallBruner.com)](https://marshallbruner.com)
+    * [GitHub](https://tinyurl.com/github-nb)
+    * [YouTube](https://tinyurl.com/marshall-bruner-yt-nb)
+
+    > Note that this is a marimo notebook (not Google Colab), so we have some extra features! The whole thing runs in your browser, so there's nothing to install and no server running the code. You can edit any cell and run it right here. Use the "App mode" button in the bottom right to hide the code and just see the notebook. When you switch back to edit mode, use the play button at the top to run everything.
+
+    Putting amplifiers in an RF circuit isn't as simple as just choosing the best part; you have to consider how it will fit in with the rest of the components. One of the most important things to consider is the linearity of each amplifier and how they affect one another's linearity.
+
+    I'm excited to announce that this video is a collaboration with Mini-Circuits! They make really awesome components that I've personally used many times in the past, so I'm really happy to be partnering with them.
+
+    Some additional resources:
+    - OP1dB and Psat Video - Marshall Bruner (video) - https://youtu.be/JBsucv4GKy8
+    - Stepped Frequency Measurement Improve IM Testing - Mini-Circuits (article) - https://tinyurl.com/im-testing-minicircuits
+    - Two-tone amplifier-linearity demonstration - Mini-Circuits (article) - https://tinyurl.com/two-tone-minicircuits
+    - pHEMT tech - Mini-circuits (article) - https://tinyurl.com/phemt-minicircuits
+    - Fundamentals of Microelectronics (great book covering transistor physics) - Razavi (book, ch. 6) - https://tinyurl.com/razavi-microelectronics
+    - Noise, Image and Spur Suppression for Spectrum Analysis - Keysight (article) - https://tinyurl.com/spur-suppression-keysight
+    - Class A power amplifiers -  Rodwell, UCSB (slides) - https://tinyurl.com/class-a-pa-rodwell
+    """)
 
 
 @app.cell
@@ -25,14 +53,6 @@ def _():
     from plotly.subplots import make_subplots
 
     return go, io, make_subplots, mo, np, pio, urllib
-
-
-@app.cell(hide_code=True)
-def _(mo):
-    mo.md(r"""
-    # Amplifier Spurs and Intermodulation Distortion
-    """)
-    return
 
 
 @app.cell(hide_code=True)
@@ -224,7 +244,6 @@ def _(mo):
     mo.md(r"""
     ## The transistor
     """)
-    return
 
 
 @app.cell
@@ -396,7 +415,6 @@ def _(
         )
 
     show(drain_curves_figure())
-    return
 
 
 @app.cell(hide_code=True)
@@ -477,15 +495,15 @@ def _(
         return figure
 
     show(surface_figure())
-    return
 
 
 @app.cell(hide_code=True)
 def _(mo):
     mo.md(r"""
     ## The transfer curve
+
+    > Note how the output spectrum plot's y-axis is **dBc**; that is dB relative to the carrier (our signal of interest).
     """)
-    return
 
 
 @app.cell
@@ -662,7 +680,6 @@ def _(
         )
 
     show(distortion_figure())
-    return
 
 
 @app.cell(hide_code=True)
@@ -670,7 +687,6 @@ def _(mo):
     mo.md(r"""
     ## Power series
     """)
-    return
 
 
 @app.cell
@@ -715,7 +731,6 @@ def _(mo, series_coefficients, series_order):
         + " | ".join(f"{a:.3f}" for a in series_coefficients)
         + " |"
     )
-    return
 
 
 @app.cell(hide_code=True)
@@ -790,7 +805,6 @@ def _(
         )
 
     show(series_figure())
-    return
 
 
 @app.cell(hide_code=True)
@@ -798,7 +812,6 @@ def _(mo):
     mo.md(r"""
     ## One tone: harmonics
     """)
-    return
 
 
 @app.cell
@@ -922,7 +935,6 @@ def _(
         )
 
     show(harmonics_figure())
-    return
 
 
 @app.cell(hide_code=True)
@@ -930,7 +942,6 @@ def _(mo):
     mo.md(r"""
     ## Two tones: intermodulation
     """)
-    return
 
 
 @app.cell
@@ -1010,7 +1021,6 @@ def _(
         return style(figure, height=380)
 
     show(two_tone_input_figure())
-    return
 
 
 @app.cell(hide_code=True)
@@ -1114,7 +1124,6 @@ def _(
         )
 
     show(two_tone_figure())
-    return
 
 
 @app.cell(hide_code=True)
@@ -1122,7 +1131,6 @@ def _(mo):
     mo.md(r"""
     ## Third-order intercept (OIP3)
     """)
-    return
 
 
 @app.cell
@@ -1173,7 +1181,6 @@ def _(BLUE, ORANGE, RED, go, pa_datasheet, show, style):
         return figure
 
     show(datasheet_figure())
-    return
 
 
 @app.cell
@@ -1409,7 +1416,6 @@ def _(
         )
 
     show(intercept_figure())
-    return
 
 
 @app.cell(hide_code=True)
@@ -1417,7 +1423,6 @@ def _(mo):
     mo.md(r"""
     ## Transmit chain
     """)
-    return
 
 
 @app.cell
@@ -1546,7 +1551,6 @@ def _(
         )
 
     show(chain_figure(preamps[preamp_choice.value]))
-    return
 
 
 @app.cell(hide_code=True)
@@ -1554,7 +1558,6 @@ def _(mo):
     mo.md(r"""
     ## Filtering
     """)
-    return
 
 
 @app.cell
@@ -1687,7 +1690,6 @@ def _(
         return figure
 
     show(filter_figure())
-    return
 
 
 @app.cell(hide_code=True)
@@ -1695,7 +1697,6 @@ def _(mo):
     mo.md(r"""
     ## A modulated signal
     """)
-    return
 
 
 @app.cell
@@ -1914,7 +1915,6 @@ def _(
         )
 
     show(modulation_figure())
-    return
 
 
 if __name__ == "__main__":
